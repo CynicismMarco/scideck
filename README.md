@@ -5,7 +5,7 @@
 SciDeck 把“数据集登记、模型目录、在线预测、历史记录”四件事收敛成一条可演示的完整链路：
 
 - **backend**：FastAPI + SQLAlchemy，负责数据集、预测记录、仪表盘和模型目录代理。
-- **ml-service**：FastAPI，从 JSON 定义加载模型，提供模型列表和预测接口。
+- **ml-service**：FastAPI + FastMCP，从 JSON 定义加载模型，提供模型列表、单次/批量预测接口，并把能力暴露为 MCP 工具。
 - **frontend**：Vue 3 + Vite + Element Plus，提供仪表盘、数据集、模型目录和在线预测四个页面。
 
 默认使用 SQLite，无需额外数据库；首次启动会自动写入一条示例数据集，ML 服务自带一个线性示例模型。
@@ -155,7 +155,46 @@ curl -X POST http://localhost:8000/api/predictions \
 | --- | --- | --- |
 | GET | `/health` | 健康检查 |
 | GET | `/models` | 已注册模型 |
-| POST | `/predict` | 执行预测 |
+| POST | `/predict` | 执行一次预测 |
+| POST | `/predict/batch` | 批量预测，逐行返回成功或失败 |
+
+批量预测示例：
+
+```bash
+curl -X POST http://localhost:8100/predict/batch \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model_name": "process-yield",
+    "inputs": [
+      {"temperature": 100, "time": 10},
+      {"temperature": 120, "time": 8}
+    ]
+  }'
+```
+
+### MCP 端点
+
+ML 服务同时把能力暴露为 MCP 工具，端点为 `http://localhost:8100/mcp`（streamable-http 传输），可被任何 MCP 客户端或支持 MCP 的 LLM 直接调用：
+
+| 工具 | 参数 | 说明 |
+| --- | --- | --- |
+| `list_models` | 无 | 返回已注册的模型列表 |
+| `predict` | `model_name`、`input`、`version`（可选） | 对指定模型执行一次预测 |
+
+```python
+import asyncio
+from fastmcp import Client
+
+async def main():
+    async with Client("http://localhost:8100/mcp") as client:
+        result = await client.call_tool(
+            "predict",
+            {"model_name": "process-yield", "input": {"temperature": 100, "time": 10}},
+        )
+        print(result.data)
+
+asyncio.run(main())
+```
 
 ## 模型定义
 
@@ -176,9 +215,9 @@ curl -X POST http://localhost:8000/api/predictions \
 }
 ```
 
-预测公式为 `intercept + Σ(coefficient × feature)`。新增模型只需要在 `models/` 下放入同结构 JSON 并重启 ML 服务；缺少特征或传入非数值会返回 400，模型不存在返回 404。
+预测公式为 `intercept + Σ(coefficient × feature)`。新增模型只需要在 `models/` 下放入同结构 JSON 并重启 ML 服务；缺少特征或传入非数值会返回 400，模型不存在返回 404。REST 的 `/predict`、`/predict/batch` 与 MCP 的 `predict` 工具复用同一个预测器。
 
-当前实现刻意保持轻量：不包含模型训练、评估和大型二进制模型。需要接入真实模型时，在 `predictors.py` 中增加新的预测器，并在模型定义中扩展 `type` 即可。
+当前实现刻意保持轻量：不包含模型训练、评估、动态注册/卸载接口和大型二进制模型，模型目录以 JSON 文件为唯一事实来源。需要接入真实模型时，在 `predictors.py` 中增加新的预测器，并在模型定义中扩展 `type` 即可。
 
 ## 配置
 
@@ -220,7 +259,7 @@ SciDeck 是一个可运行的演示型平台，默认没有登录和权限体系
 
 ## English Summary
 
-SciDeck is a three-part research data and model workbench: a FastAPI backend for dataset registration and prediction history, a Vue 3 + Element Plus frontend, and a FastAPI model service that loads model definitions from JSON and serves linear predictions. It uses SQLite by default, seeds a demo dataset on first start, and ships with Docker Compose, tests, and GitHub Actions CI. The project is intentionally generic and licensed under Apache-2.0.
+SciDeck is a three-part research data and model workbench: a FastAPI backend for dataset registration and prediction history, a Vue 3 + Element Plus frontend, and a FastAPI model service that loads model definitions from JSON, serves single and batch predictions over REST, and exposes the same capabilities as MCP tools at `/mcp`. It uses SQLite by default, seeds a demo dataset on first start, and ships with Docker Compose, tests, and GitHub Actions CI. The project is intentionally generic and licensed under Apache-2.0.
 
 ## License
 

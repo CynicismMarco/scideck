@@ -26,3 +26,9 @@ class PredictRequest(BaseModel):
     model_name: str = Field(min_length=1, max_length=120)
     version: str | None = None
     input: dict[str, Any] = Field(default_factory=dict)
+
+
+class BatchPredictRequest(BaseModel):
+    model_name: str = Field(min_length=1, max_length=120)
+    version: str | None = None
+    inputs: list[dict[str, Any]] = Field(min_length=1, max_length=1000)
