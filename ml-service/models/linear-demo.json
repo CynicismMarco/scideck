@@ -1,0 +1,12 @@
+{
+  "name": "process-yield",
+  "version": "1.0.0",
+  "description": "工艺参数到性能指标的线性示例模型",
+  "type": "linear",
+  "features": ["temperature", "time"],
+  "coefficients": {
+    "temperature": 0.6,
+    "time": 1.5
+  },
+  "intercept": 30.0
+}
